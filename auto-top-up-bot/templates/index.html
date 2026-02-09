@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto Top-Up Bot</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="background-circles">
+        <div class="circle c1"></div>
+        <div class="circle c2"></div>
+    </div>
+
+    <div class="container">
+        <h2>Garena Top-Up</h2>
+        <form id="topupForm">
+            <div class="input-group">
+                <label for="playerId">Player ID</label>
+                <input type="text" id="playerId" placeholder="Enter Player ID" required>
+            </div>
+
+            <div class="input-group">
+                <label for="package">Package Amount</label>
+                <select id="package" required>
+                    <option value="" disabled selected>Select Diamonds</option>
+                    <option value="25 Diamond">25 Diamond</option>
+                    <option value="50 Diamond">50 Diamond</option>
+                    <option value="115 Diamond">115 Diamond</option>
+                    <option value="240 Diamond">240 Diamond</option>
+                    <option value="610 Diamond">610 Diamond</option>
+                    <option value="1240 Diamond">1240 Diamond</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label for="key">Voucher Key / Code</label>
+                <input type="text" id="key" placeholder="Enter Voucher Code" required>
+            </div>
+
+            <div class="input-group checkbox-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="fastMode" name="fastMode">
+                    <span>Fast mode (~5s) — BDMB/UPBD voucher only</span>
+                </label>
+                <small class="hint">Minimal delays; use only with UniPin/UP Gift Card codes.</small>
+            </div>
+
+            <button type="submit" id="submitBtn">
+                <span id="btnText">Start Top-Up</span>
+                <div class="loader" id="loader"></div>
+            </button>
+        </form>
+
+        <div id="statusMessage" class="status-message"></div>
+
+        <!-- Step-by-step response section -->
+        <div id="responseSection" class="response-section">
+            <h3>Step-by-step</h3>
+            <ul id="stepsList"></ul>
+        </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="resultModal" class="modal">
+        <div class="modal-content">
+            <h3 id="modalTitle">Top-Up Result</h3>
+            <p id="modalMessage"></p>
+            <button onclick="closeModal()" class="close-btn">Close</button>
+        </div>
+    </div>
+
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(5px);
+        }
+
+        .modal-content {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            margin: 15% auto;
+            padding: 30px;
+            width: 350px;
+            text-align: center;
+            color: white;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-content h3 {
+            margin-bottom: 15px;
+        }
+
+        .success-modal {
+            color: #00ff88;
+        }
+
+        .error-modal {
+            color: #ff4444;
+        }
+
+        .close-btn {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .response-section {
+            margin-top: 24px;
+            text-align: left;
+            padding: 16px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .response-section h3 {
+            margin-bottom: 12px;
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .response-section ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .response-section li {
+            padding: 6px 0;
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.85);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .response-section li:last-child {
+            border-bottom: none;
+        }
+
+        .response-section .step-duration {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.85rem;
+            margin-left: 8px;
+        }
+
+        .checkbox-group { margin-bottom: 8px; }
+        .checkbox-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+        .checkbox-label input[type="checkbox"] { width: 18px; height: 18px; }
+        .hint { display: block; margin-top: 4px; color: rgba(255,255,255,0.55); font-size: 0.8rem; }
+    </style>
+
+    <script>
+        function closeModal() {
+            document.getElementById('resultModal').style.display = 'none';
+        }
+
+        document.getElementById('topupForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+
+            const playerId = document.getElementById('playerId').value;
+            const packageVal = document.getElementById('package').value;
+            const key = document.getElementById('key').value;
+            const fastMode = document.getElementById('fastMode').checked;
+            const btn = document.getElementById('submitBtn');
+            const btnText = document.getElementById('btnText');
+            const loader = document.getElementById('loader');
+            const statusMsg = document.getElementById('statusMessage');
+            const modal = document.getElementById('resultModal');
+            const modalMsg = document.getElementById('modalMessage');
+            const modalTitle = document.getElementById('modalTitle');
+
+            // Reset UI
+            statusMsg.textContent = 'Processing... Please wait.';
+            statusMsg.className = 'status-message';
+            btn.disabled = true;
+            btnText.style.display = 'none';
+            loader.style.display = 'block';
+            document.getElementById('stepsList').innerHTML = '';
+
+            try {
+                const response = await fetch('/process-topup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ playerId, package: packageVal, key, fastMode })
+                });
+
+                const result = await response.json();
+
+                modal.style.display = 'block';
+                modalMsg.textContent = result.message;
+
+                if (result.steps && result.steps.length) {
+                    const stepsList = document.getElementById('stepsList');
+                    result.steps.forEach((s, i) => {
+                        const li = document.createElement('li');
+                        li.innerHTML = (i + 1) + '. ' + s.step + ' <span class="step-duration">— ' + s.duration_seconds + 's</span>';
+                        stepsList.appendChild(li);
+                    });
+                }
+
+                if (response.ok) {
+                    modalTitle.textContent = "Success!";
+                    modalTitle.className = "success-modal";
+                    statusMsg.textContent = "Last Success: " + result.message;
+                    statusMsg.classList.add('success');
+                } else {
+                    modalTitle.textContent = "Failed";
+                    modalTitle.className = "error-modal";
+                    statusMsg.textContent = "Last Error: " + result.message;
+                    statusMsg.classList.add('error');
+                }
+
+            } catch (error) {
+                modal.style.display = 'block';
+                modalTitle.textContent = "System Error";
+                modalTitle.className = "error-modal";
+                modalMsg.textContent = error.message;
+                statusMsg.textContent = "Request Failed";
+                statusMsg.classList.add('error');
+            } finally {
+                btn.disabled = false;
+                btnText.style.display = 'inline';
+                loader.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+
+</html>
